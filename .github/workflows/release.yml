@@ -1,0 +1,13 @@
+# Publishes this repository to 1-deploy when a version tag (v1.2.0) is pushed.
+on:
+  push:
+    tags: ['v*']
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  publish:
+    uses: fpa-labs/publish/.github/workflows/publish.yml@main
+    with:
+      onedeploy_url: ${{ vars.ONEDEPLOY_URL }}
+      audience: ${{ vars.ONEDEPLOY_AUDIENCE }}

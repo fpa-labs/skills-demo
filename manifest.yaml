@@ -1,0 +1,13 @@
+name: skills-demo
+version: 1.0.0
+description: Demo package distributed from GitHub by 1-deploy.
+items:
+  - id: demo-reviewer
+    kind: agent
+    name: demo-reviewer
+    description: Reviews a change and lists what to fix.
+    harnesses: [claude]
+    path: agents/demo-reviewer.md
+distribution:
+  publishable: true
+  mode: mandatory
