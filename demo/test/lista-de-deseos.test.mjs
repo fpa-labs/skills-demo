@@ -4,6 +4,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -85,10 +86,15 @@ before(async () => {
   await load(PAGE);
 });
 
-after(() => {
-  ws?.close();
-  browser?.kill();
-  if (profile) rmSync(profile, { recursive: true, force: true });
+after(async () => {
+  // Asked to close, the browser ends its own processes first; killed, they go on writing for a moment.
+  if (browser && browser.exitCode === null) {
+    const gone = once(browser, 'exit');
+    if (ws) ws.send(JSON.stringify({ id: ++nextId, method: 'Browser.close' }));
+    else browser.kill();
+    await gone;
+  }
+  if (profile) rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 test('1. La página se abre sin errores en la consola', async () => {
