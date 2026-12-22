@@ -85,3 +85,43 @@ test('un producto guardado dos veces sale una sola vez', async ({ page }) => {
   await sembrar(page, [{ id: 'taza-cometa', precio: 9.99 }, { id: 'taza-cometa', precio: 12.5 }]);
   await expect(wishes(page)).toHaveText([/Taza Cometa.*Guardado a 9,99\s€/]);
 });
+
+// ACME-016: la taza se guardó más cara que hoy (ha bajado); la mochila, al precio de hoy.
+const soloRebajados = (page) => page.getByRole('button', { name: 'Solo rebajados' });
+const visibleWishes = (page) => wishes(page).filter({ visible: true });
+const UNO_REBAJADO = [{ id: 'taza-cometa', precio: 15 }, { id: 'mochila-brisa', precio: 49 }];
+
+test('«Solo rebajados» deja a la vista solo los deseos que han bajado', async ({ page }) => {
+  await sembrar(page, UNO_REBAJADO);
+  await soloRebajados(page).click();
+  await expect(visibleWishes(page)).toHaveText([/Taza Cometa/]);
+  await expect(soloRebajados(page)).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('pulsar «Solo rebajados» otra vez enseña todos', async ({ page }) => {
+  await sembrar(page, UNO_REBAJADO);
+  await soloRebajados(page).click();
+  await soloRebajados(page).click();
+  await expect(visibleWishes(page)).toHaveText([/Taza Cometa/, /Mochila Brisa/]);
+  await expect(soloRebajados(page)).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('sin rebajados lo dice con un mensaje', async ({ page }) => {
+  await sembrar(page, [{ id: 'mochila-brisa', precio: 49 }]);
+  await soloRebajados(page).click();
+  await expect(visibleWishes(page)).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: 'Ninguno de tus deseos ha bajado de precio' })).toBeVisible();
+});
+
+test('«Solo rebajados» se maneja con el teclado y anuncia su estado', async ({ page }) => {
+  await sembrar(page, UNO_REBAJADO);
+  await heart(page, 'Lámpara Luciérnaga').focus();
+  await page.keyboard.press('Tab');
+  await expect(soloRebajados(page)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Solo rebajados', pressed: true })).toBeVisible();
+  await expect(visibleWishes(page)).toHaveCount(1);
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('button', { name: 'Solo rebajados', pressed: false })).toBeVisible();
+  await expect(visibleWishes(page)).toHaveCount(2);
+});

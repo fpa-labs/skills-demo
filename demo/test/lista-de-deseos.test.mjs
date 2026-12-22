@@ -218,3 +218,49 @@ test('11. Si el precio es igual o sube no muestra el aviso de bajada', async () 
   assert.deepEqual(await avisosRebaja(), [{ producto: 'taza-cometa', texto: null, rebajado: null }]);
   assert.deepEqual(errors, []);
 });
+
+// ACME-016: «Solo rebajados». La taza se guardó más cara que hoy (ha bajado); la mochila, al precio de hoy.
+const soloRebajados = () => evaluate(`document.getElementById('solo-rebajados').click()`);
+const filtro = () => evaluate(`(() => ({
+  pulsado: document.getElementById('solo-rebajados').getAttribute('aria-pressed'),
+  visibles: [...document.querySelectorAll('[data-lista-deseos] [data-producto-id]')].filter((li) => li.checkVisibility()).map((li) => li.dataset.productoId),
+  mensaje: document.getElementById('sin-rebajas').textContent,
+}))()`);
+const SIN_REBAJAS = 'Ninguno de tus deseos ha bajado de precio';
+const UNO_REBAJADO = [{ id: 'taza-cometa', precio: 15 }, { id: 'mochila-brisa', precio: 49 }];
+
+test('12. «Solo rebajados» deja a la vista solo los deseos que han bajado, y otra vez los enseña todos', async () => {
+  await sembrar(UNO_REBAJADO);
+  assert.deepEqual(await filtro(), { pulsado: 'false', visibles: ['taza-cometa', 'mochila-brisa'], mensaje: '' });
+  await soloRebajados();
+  assert.deepEqual(await filtro(), { pulsado: 'true', visibles: ['taza-cometa'], mensaje: '' });
+  await soloRebajados();
+  assert.deepEqual(await filtro(), { pulsado: 'false', visibles: ['taza-cometa', 'mochila-brisa'], mensaje: '' });
+  assert.deepEqual(errors, []);
+});
+
+test('13. Sin rebajados lo dice, solo mientras se filtra', async () => {
+  await sembrar([{ id: 'mochila-brisa', precio: 49 }]);
+  await soloRebajados();
+  assert.deepEqual(await filtro(), { pulsado: 'true', visibles: [], mensaje: SIN_REBAJAS });
+  await soloRebajados();
+  assert.deepEqual(await filtro(), { pulsado: 'false', visibles: ['mochila-brisa'], mensaje: '' });
+  assert.deepEqual(errors, []);
+});
+
+test('14. El filtro se mantiene al guardar y quitar deseos', async () => {
+  await sembrar(UNO_REBAJADO);
+  await soloRebajados();
+  await click(2); // guardada hoy: no está rebajada
+  assert.deepEqual((await filtro()).visibles, ['taza-cometa']);
+  await click(0); // se quita el único rebajado
+  assert.deepEqual(await filtro(), { pulsado: 'true', visibles: [], mensaje: SIN_REBAJAS });
+  assert.deepEqual(errors, []);
+});
+
+test('15. Con la lista vacía solo dice que no hay nada guardado', async () => {
+  await sembrar([]);
+  await soloRebajados();
+  assert.deepEqual(await filtro(), { pulsado: 'true', visibles: [], mensaje: '' });
+  assert.deepEqual(errors, []);
+});
