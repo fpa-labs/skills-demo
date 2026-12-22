@@ -6,6 +6,7 @@
   "scripts": {
     "test": "npm run test:unit && npm run test:e2e",
     "test:unit": "node --test demo/test/*.test.mjs",
+    "test:unit:report": "node -e \"fs.mkdirSync('reports',{recursive:true})\" && node --test --test-reporter=junit --test-reporter-destination=reports/unit.xml demo/test/*.test.mjs",
     "test:e2e": "playwright test"
   },
   "devDependencies": {
