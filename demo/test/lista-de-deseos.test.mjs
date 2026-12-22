@@ -88,7 +88,7 @@ before(async () => {
 after(() => {
   ws?.close();
   browser?.kill();
-  if (profile) rmSync(profile, { recursive: true, force: true });
+  if (profile) rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 test('1. La página se abre sin errores en la consola', async () => {
