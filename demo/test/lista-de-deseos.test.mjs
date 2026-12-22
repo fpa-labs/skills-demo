@@ -87,10 +87,11 @@ before(async () => {
 });
 
 after(async () => {
-  ws?.close();
+  // Asked to close, the browser ends its own processes first; killed, they go on writing for a moment.
   if (browser && browser.exitCode === null) {
     const gone = once(browser, 'exit');
-    browser.kill();
+    if (ws) ws.send(JSON.stringify({ id: ++nextId, method: 'Browser.close' }));
+    else browser.kill();
     await gone;
   }
   if (profile) rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
