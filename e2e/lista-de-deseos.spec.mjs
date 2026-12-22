@@ -57,6 +57,29 @@ test('el precio guardado no cambia al recargar', async ({ page }) => {
   await expect(wishes(page)).toHaveText([/Taza Cometa.*Guardado a 9,99\s€/]);
 });
 
+test('una bajada de precio muestra cuánto ha bajado', async ({ page }) => {
+  await sembrar(page, [{ id: 'taza-cometa', precio: 15 }]);
+  await page.evaluate(() => {
+    PRODUCTOS.find((p) => p.id === 'taza-cometa').precio = 12.5;
+    pintarLista();
+  });
+  await expect(wishes(page)).toHaveAttribute('data-rebajado', 'true');
+  await expect(wishes(page).locator('.rebaja')).toHaveText('Ha bajado 2,50 €');
+});
+
+test('si el precio es igual o sube no muestra el aviso de bajada', async ({ page }) => {
+  await sembrar(page, [{ id: 'taza-cometa', precio: 12.5 }]);
+  await expect(wishes(page)).not.toHaveAttribute('data-rebajado');
+  await expect(wishes(page).locator('.rebaja')).toHaveCount(0);
+
+  await page.evaluate(() => {
+    PRODUCTOS.find((p) => p.id === 'taza-cometa').precio = 15;
+    pintarLista();
+  });
+  await expect(wishes(page)).not.toHaveAttribute('data-rebajado');
+  await expect(wishes(page).locator('.rebaja')).toHaveCount(0);
+});
+
 // QA: dos pestañas abiertas pueden dejar el mismo producto guardado dos veces.
 test('un producto guardado dos veces sale una sola vez', async ({ page }) => {
   await sembrar(page, [{ id: 'taza-cometa', precio: 9.99 }, { id: 'taza-cometa', precio: 12.5 }]);
