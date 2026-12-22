@@ -17,6 +17,7 @@
     .corazon[aria-pressed="true"] { color: var(--rojo); }
     .corazon:focus-visible { outline: 3px solid #1a73e8; outline-offset: 2px; }
     .vacia, .guardado { color: var(--gris); }
+    .rebaja { color: var(--rojo); font-weight: 600; }
   </style>
 </head>
 <body>
@@ -111,10 +112,18 @@
       $lista.replaceChildren(...deseos.map(({ id, precio }) => {
         const li = document.createElement('li');
         li.dataset.productoId = id;
+        const producto = PRODUCTOS.find((p) => p.id === id);
         const guardado = document.createElement('span');
         guardado.className = 'guardado';
         guardado.textContent = `Guardado a ${euros.format(precio)}`;
-        li.append(PRODUCTOS.find((p) => p.id === id).nombre, ' · ', guardado);
+        li.append(producto.nombre, ' · ', guardado);
+        if (precio > producto.precio) {
+          li.dataset.rebajado = 'true';
+          const rebaja = document.createElement('span');
+          rebaja.className = 'rebaja';
+          rebaja.textContent = `Ha bajado ${euros.format(precio - producto.precio)}`;
+          li.append(' · ', rebaja);
+        }
         return li;
       }));
       $vacia.hidden = deseos.length > 0;
