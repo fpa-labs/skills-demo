@@ -4,6 +4,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -85,9 +86,13 @@ before(async () => {
   await load(PAGE);
 });
 
-after(() => {
+after(async () => {
   ws?.close();
-  browser?.kill();
+  if (browser && browser.exitCode === null) {
+    const gone = once(browser, 'exit');
+    browser.kill();
+    await gone;
+  }
   if (profile) rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
