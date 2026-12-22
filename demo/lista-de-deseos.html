@@ -51,13 +51,16 @@
     // Formato guardado: [{ id, precio }], con el precio en euros del día en que se guardó.
     // Lo guardado es entrada no fiable: solo se aceptan ids de productos conocidos y precios válidos.
     // Un id suelto (formato anterior) o un precio no válido toman el precio de hoy.
+    // Un id repetido (dos pestañas a la vez) cuenta una sola vez: manda el primero.
     function leer() {
       try {
         const datos = JSON.parse(localStorage.getItem(CLAVE) ?? '[]');
         if (!Array.isArray(datos)) return [];
+        const vistos = new Set();
         return datos.flatMap((dato) => {
           const id = typeof dato === 'string' ? dato : dato?.id;
-          if (!ids.has(id)) return [];
+          if (!ids.has(id) || vistos.has(id)) return [];
+          vistos.add(id);
           const precio = Number.isFinite(dato?.precio) && dato.precio >= 0 ? dato.precio : precioHoy(id);
           return [{ id, precio }];
         });
