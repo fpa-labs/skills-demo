@@ -8,12 +8,16 @@ import { once } from 'node:events';
 import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-const PAGE = pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), '..', 'lista-de-deseos.html')).href;
+const HTML = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'lista-de-deseos.html'));
 const BIN = process.env.CHROMIUM ?? ['/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome'].find(existsSync);
 
+// Se sirve por HTTP y no desde file://: ahí Chromium pierde a veces lo que se acaba de escribir
+// en localStorage si se recarga enseguida, y los tests fallan sin haber cambiado nada.
+const server = createServer((_, res) => res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(HTML));
 let browser, profile, ws, nextId = 0;
 const pending = new Map();
 const errors = [];
@@ -60,6 +64,7 @@ const click = (i) => evaluate(`document.querySelectorAll('[data-producto] button
 
 before(async () => {
   assert.ok(BIN, 'No se encuentra Chromium; define CHROMIUM');
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
   profile = mkdtempSync(join(tmpdir(), 'lista-deseos-'));
   browser = spawn(BIN, ['--headless=new', '--no-sandbox', '--disable-gpu', '--no-first-run',
     `--user-data-dir=${profile}`, '--remote-debugging-port=0', 'about:blank'], { stdio: 'ignore' });
@@ -83,7 +88,7 @@ before(async () => {
   };
   await Promise.all([send('Page.enable'), send('Runtime.enable'), send('Log.enable')]);
   // Perfil nuevo en cada ejecución: localStorage empieza vacío.
-  await load(PAGE);
+  await load(`http://127.0.0.1:${server.address().port}/`);
 });
 
 after(async () => {
@@ -94,6 +99,8 @@ after(async () => {
     else browser.kill();
     await gone;
   }
+  server.closeAllConnections();
+  server.close();
   if (profile) rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
