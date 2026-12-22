@@ -5,7 +5,11 @@ Demo repository distributed by 1-deploy. Tag `vX.Y.Z` (equal to `version` in man
 ## Tests
 
 ```sh
-node --test demo/test/lista-de-deseos.test.mjs
+npm ci
+npm run test:unit   # node --test: the page's rules
+npm run test:e2e    # Playwright: what a person does in the browser
 ```
 
-Needs Node 22+ and Chromium (set `CHROMIUM=/path/to/binary` if it is not in `/usr/bin`). No dependencies to install.
+Needs Node 22+ and Chromium (`/usr/bin/chromium`, `CHROMIUM=/path/to/binary`, `PLAYWRIGHT_CHANNEL=chrome`, or `npx playwright install chromium`).
+
+Every pull request runs both (`.github/workflows/tests.yml`). To send the Playwright results to Piwi too, set `PIWI_DASHBOARD_URL` and `PIWI_API_KEY`, in the environment or in a `.env` that git ignores.
