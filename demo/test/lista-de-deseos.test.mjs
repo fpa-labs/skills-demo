@@ -136,3 +136,41 @@ test('4. La lista sigue ahí al recargar la página', async () => {
   assert.deepEqual(s.productos.map((p) => p.pulsado), ['false', 'true', 'true']);
   assert.deepEqual(errors, []);
 });
+
+const CLAVE = 'demo.lista-de-deseos';
+const guardado = () => evaluate(`JSON.parse(localStorage.getItem('${CLAVE}'))`);
+const textos = () => evaluate(`[...document.querySelectorAll('[data-lista-deseos] [data-producto-id]')].map((li) => li.textContent.replace(/\\s+/g, ' '))`);
+async function sembrar(datos) {
+  await evaluate(`localStorage.setItem('${CLAVE}', ${JSON.stringify(JSON.stringify(datos))})`);
+  await reload();
+}
+
+test('5. Al guardar se recuerda el precio de ese momento', async () => {
+  await sembrar([]);
+  await click(0);
+  assert.deepEqual(await guardado(), [{ id: 'taza-cometa', precio: 12.5 }]);
+  assert.deepEqual(await textos(), ['Taza Cometa · Guardado a 12,50 €']);
+  assert.deepEqual(errors, []);
+});
+
+test('6. Una lista de solo identificadores toma el precio de hoy y queda guardada así', async () => {
+  await sembrar(['mochila-brisa', 'no-existe']);
+  assert.deepEqual(await guardado(), [{ id: 'mochila-brisa', precio: 49 }]);
+  assert.deepEqual(await textos(), ['Mochila Brisa · Guardado a 49,00 €']);
+  assert.deepEqual(errors, []);
+});
+
+test('7. El precio guardado manda sobre el de hoy, también tras recargar y guardar otro', async () => {
+  await sembrar([{ id: 'taza-cometa', precio: 9.99 }]);
+  await click(1);
+  await reload();
+  assert.deepEqual(await guardado(), [{ id: 'taza-cometa', precio: 9.99 }, { id: 'mochila-brisa', precio: 49 }]);
+  assert.equal((await textos())[0], 'Taza Cometa · Guardado a 9,99 €');
+  assert.deepEqual(errors, []);
+});
+
+test('8. Lo que no es válido se descarta o toma el precio de hoy', async () => {
+  await sembrar([null, 7, { id: 'no-existe', precio: 1 }, { id: 'taza-cometa', precio: '<b>1</b>' }, { id: 'mochila-brisa', precio: -3 }]);
+  assert.deepEqual(await guardado(), [{ id: 'taza-cometa', precio: 12.5 }, { id: 'mochila-brisa', precio: 49 }]);
+  assert.deepEqual(errors, []);
+});

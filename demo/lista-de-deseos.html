@@ -16,7 +16,7 @@
       background: transparent; cursor: pointer; font-size: 1.5rem; line-height: 1; color: var(--gris); }
     .corazon[aria-pressed="true"] { color: var(--rojo); }
     .corazon:focus-visible { outline: 3px solid #1a73e8; outline-offset: 2px; }
-    .vacia { color: var(--gris); }
+    .vacia, .guardado { color: var(--gris); }
   </style>
 </head>
 <body>
@@ -46,11 +46,21 @@
     const ids = new Set(PRODUCTOS.map((p) => p.id));
     const euros = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
 
-    // Lo guardado es entrada no fiable: solo se aceptan ids de productos conocidos.
+    const precioHoy = (id) => PRODUCTOS.find((p) => p.id === id).precio;
+
+    // Formato guardado: [{ id, precio }], con el precio en euros del día en que se guardó.
+    // Lo guardado es entrada no fiable: solo se aceptan ids de productos conocidos y precios válidos.
+    // Un id suelto (formato anterior) o un precio no válido toman el precio de hoy.
     function leer() {
       try {
         const datos = JSON.parse(localStorage.getItem(CLAVE) ?? '[]');
-        return Array.isArray(datos) ? datos.filter((id) => ids.has(id)) : [];
+        if (!Array.isArray(datos)) return [];
+        return datos.flatMap((dato) => {
+          const id = typeof dato === 'string' ? dato : dato?.id;
+          if (!ids.has(id)) return [];
+          const precio = Number.isFinite(dato?.precio) && dato.precio >= 0 ? dato.precio : precioHoy(id);
+          return [{ id, precio }];
+        });
       } catch {
         return [];
       }
@@ -60,6 +70,8 @@
     }
 
     let deseos = leer();
+    // El precio de hoy de una lista antigua se fija ya: mañana puede ser otro.
+    if (deseos.length > 0) guardar(deseos);
     const $productos = document.getElementById('productos');
     const $lista = document.getElementById('lista');
     const $vacia = document.getElementById('vacia');
@@ -91,12 +103,15 @@
     function pintarLista() {
       for (const boton of $productos.querySelectorAll('.corazon')) {
         const id = boton.closest('[data-producto]').dataset.producto;
-        boton.setAttribute('aria-pressed', String(deseos.includes(id)));
+        boton.setAttribute('aria-pressed', String(deseos.some((d) => d.id === id)));
       }
-      $lista.replaceChildren(...deseos.map((id) => {
+      $lista.replaceChildren(...deseos.map(({ id, precio }) => {
         const li = document.createElement('li');
         li.dataset.productoId = id;
-        li.textContent = PRODUCTOS.find((p) => p.id === id).nombre;
+        const guardado = document.createElement('span');
+        guardado.className = 'guardado';
+        guardado.textContent = `Guardado a ${euros.format(precio)}`;
+        li.append(PRODUCTOS.find((p) => p.id === id).nombre, ' · ', guardado);
         return li;
       }));
       $vacia.hidden = deseos.length > 0;
@@ -104,8 +119,8 @@
 
     function alternar(id) {
       const nombre = PRODUCTOS.find((p) => p.id === id).nombre;
-      const estaba = deseos.includes(id);
-      deseos = estaba ? deseos.filter((x) => x !== id) : [...deseos, id];
+      const estaba = deseos.some((d) => d.id === id);
+      deseos = estaba ? deseos.filter((d) => d.id !== id) : [...deseos, { id, precio: precioHoy(id) }];
       guardar(deseos);
       pintarLista();
       $aviso.textContent = estaba ? `${nombre} quitado de la lista de deseos.` : `${nombre} añadido a la lista de deseos.`;

@@ -31,3 +31,28 @@ test('el corazón se maneja con el teclado', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(wishes(page)).toHaveText([/Lámpara Luciérnaga/]);
 });
+
+const CLAVE = 'demo.lista-de-deseos';
+// Se siembra una sola vez: al recargar manda lo que la página haya dejado guardado.
+async function sembrar(page, datos) {
+  await page.evaluate(([clave, valor]) => localStorage.setItem(clave, valor), [CLAVE, JSON.stringify(datos)]);
+  await page.reload();
+}
+
+test('al guardar un producto se ve el precio al que se guardó', async ({ page }) => {
+  await heart(page, 'Taza Cometa').click();
+  await expect(wishes(page)).toHaveText([/Taza Cometa.*Guardado a 12,50\s€/]);
+});
+
+test('una lista del formato anterior sigue ahí, con el precio de hoy', async ({ page }) => {
+  await sembrar(page, ['taza-cometa', 'mochila-brisa']);
+  await expect(wishes(page)).toHaveText([/Taza Cometa.*Guardado a 12,50\s€/, /Mochila Brisa.*Guardado a 49,00\s€/]);
+  await expect(heart(page, 'Taza Cometa')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('el precio guardado no cambia al recargar', async ({ page }) => {
+  // Un precio distinto del de hoy: solo así se distingue el guardado del actual.
+  await sembrar(page, [{ id: 'taza-cometa', precio: 9.99 }]);
+  await page.reload();
+  await expect(wishes(page)).toHaveText([/Taza Cometa.*Guardado a 9,99\s€/]);
+});
