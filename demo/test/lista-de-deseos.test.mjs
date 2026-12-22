@@ -147,6 +147,11 @@ test('4. La lista sigue ahí al recargar la página', async () => {
 const CLAVE = 'demo.lista-de-deseos';
 const guardado = () => evaluate(`JSON.parse(localStorage.getItem('${CLAVE}'))`);
 const textos = () => evaluate(`[...document.querySelectorAll('[data-lista-deseos] [data-producto-id]')].map((li) => li.textContent.replace(/\\s+/g, ' '))`);
+const avisosRebaja = () => evaluate(`[...document.querySelectorAll('[data-lista-deseos] [data-producto-id]')].map((li) => ({
+  producto: li.dataset.productoId,
+  texto: li.querySelector('.rebaja')?.textContent ?? null,
+  rebajado: li.dataset.rebajado ?? null,
+}))`);
 async function sembrar(datos) {
   await evaluate(`localStorage.setItem('${CLAVE}', ${JSON.stringify(JSON.stringify(datos))})`);
   await reload();
@@ -186,5 +191,21 @@ test('9. Un producto guardado dos veces queda una sola vez, con el primer precio
   await sembrar([{ id: 'taza-cometa', precio: 9.99 }, { id: 'mochila-brisa', precio: 49 }, { id: 'taza-cometa', precio: 12.5 }]);
   assert.deepEqual(await guardado(), [{ id: 'taza-cometa', precio: 9.99 }, { id: 'mochila-brisa', precio: 49 }]);
   assert.deepEqual(await textos(), ['Taza Cometa · Guardado a 9,99 €', 'Mochila Brisa · Guardado a 49,00 €']);
+  assert.deepEqual(errors, []);
+});
+
+test('10. Una bajada de precio muestra cuánto ha bajado', async () => {
+  await sembrar([{ id: 'taza-cometa', precio: 15 }]);
+  await evaluate(`PRODUCTOS.find((p) => p.id === 'taza-cometa').precio = 12.5; pintarLista()`);
+  assert.deepEqual(await avisosRebaja(), [{ producto: 'taza-cometa', texto: 'Ha bajado 2,50 €', rebajado: 'true' }]);
+  assert.deepEqual(errors, []);
+});
+
+test('11. Si el precio es igual o sube no muestra el aviso de bajada', async () => {
+  await sembrar([{ id: 'taza-cometa', precio: 12.5 }]);
+  assert.deepEqual(await avisosRebaja(), [{ producto: 'taza-cometa', texto: null, rebajado: null }]);
+
+  await evaluate(`PRODUCTOS.find((p) => p.id === 'taza-cometa').precio = 15; pintarLista()`);
+  assert.deepEqual(await avisosRebaja(), [{ producto: 'taza-cometa', texto: null, rebajado: null }]);
   assert.deepEqual(errors, []);
 });
