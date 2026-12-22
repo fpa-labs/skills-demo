@@ -174,3 +174,10 @@ test('8. Lo que no es válido se descarta o toma el precio de hoy', async () => 
   assert.deepEqual(await guardado(), [{ id: 'taza-cometa', precio: 12.5 }, { id: 'mochila-brisa', precio: 49 }]);
   assert.deepEqual(errors, []);
 });
+
+test('9. Un producto guardado dos veces queda una sola vez, con el primer precio', async () => {
+  await sembrar([{ id: 'taza-cometa', precio: 9.99 }, { id: 'mochila-brisa', precio: 49 }, { id: 'taza-cometa', precio: 12.5 }]);
+  assert.deepEqual(await guardado(), [{ id: 'taza-cometa', precio: 9.99 }, { id: 'mochila-brisa', precio: 49 }]);
+  assert.deepEqual(await textos(), ['Taza Cometa · Guardado a 9,99 €', 'Mochila Brisa · Guardado a 49,00 €']);
+  assert.deepEqual(errors, []);
+});
