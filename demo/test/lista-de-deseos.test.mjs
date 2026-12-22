@@ -149,7 +149,7 @@ const guardado = () => evaluate(`JSON.parse(localStorage.getItem('${CLAVE}'))`);
 const textos = () => evaluate(`[...document.querySelectorAll('[data-lista-deseos] [data-producto-id]')].map((li) => li.textContent.replace(/\\s+/g, ' '))`);
 const avisosRebaja = () => evaluate(`[...document.querySelectorAll('[data-lista-deseos] [data-producto-id]')].map((li) => ({
   producto: li.dataset.productoId,
-  texto: li.querySelector('.rebaja')?.textContent ?? null,
+  texto: li.querySelector('.rebaja')?.textContent.replace(/\\s+/g, ' ') ?? null,
   rebajado: li.dataset.rebajado ?? null,
 }))`);
 async function sembrar(datos) {
