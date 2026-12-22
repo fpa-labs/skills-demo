@@ -18,6 +18,9 @@
     .corazon:focus-visible { outline: 3px solid #1a73e8; outline-offset: 2px; }
     .vacia, .guardado { color: var(--gris); }
     .rebaja { color: var(--rojo); font-weight: 600; }
+    .filtro { border: 1px solid var(--borde); border-radius: 999px; background: #fff; color: inherit; cursor: pointer; font: inherit; padding: .4rem 1rem; }
+    .filtro[aria-pressed="true"] { background: var(--rojo); border-color: var(--rojo); color: #fff; }
+    .filtro:focus-visible { outline: 3px solid #1a73e8; outline-offset: 2px; }
   </style>
 </head>
 <body>
@@ -30,6 +33,8 @@
 
   <section aria-labelledby="titulo-lista" data-lista-deseos>
     <h2 id="titulo-lista">Tu lista de deseos</h2>
+    <button type="button" class="filtro" id="solo-rebajados" aria-pressed="false">Solo rebajados</button>
+    <p class="vacia" id="sin-rebajas" role="status"></p>
     <p class="vacia" id="vacia">Todavía no has guardado ningún producto.</p>
     <ul id="lista"></ul>
     <p class="visually-hidden" id="aviso" role="status" aria-live="polite" style="position:absolute;left:-9999px"></p>
@@ -80,6 +85,9 @@
     const $lista = document.getElementById('lista');
     const $vacia = document.getElementById('vacia');
     const $aviso = document.getElementById('aviso');
+    const $filtro = document.getElementById('solo-rebajados');
+    const $sinRebajas = document.getElementById('sin-rebajas');
+    let soloRebajados = false;
 
     function pintarProductos() {
       for (const p of PRODUCTOS) {
@@ -127,6 +135,15 @@
         return li;
       }));
       $vacia.hidden = deseos.length > 0;
+      filtrar();
+    }
+
+    function filtrar() {
+      $filtro.setAttribute('aria-pressed', String(soloRebajados));
+      for (const li of $lista.children) li.hidden = soloRebajados && li.dataset.rebajado !== 'true';
+      // Con la lista vacía ya lo dice $vacia.
+      const ninguno = soloRebajados && deseos.length > 0 && !$lista.querySelector('[data-rebajado="true"]');
+      $sinRebajas.textContent = ninguno ? 'Ninguno de tus deseos ha bajado de precio' : '';
     }
 
     function alternar(id) {
@@ -137,6 +154,11 @@
       pintarLista();
       $aviso.textContent = estaba ? `${nombre} quitado de la lista de deseos.` : `${nombre} añadido a la lista de deseos.`;
     }
+
+    $filtro.addEventListener('click', () => {
+      soloRebajados = !soloRebajados;
+      filtrar();
+    });
 
     pintarProductos();
     pintarLista();
