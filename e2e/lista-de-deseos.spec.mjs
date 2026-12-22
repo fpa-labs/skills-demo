@@ -56,3 +56,9 @@ test('el precio guardado no cambia al recargar', async ({ page }) => {
   await page.reload();
   await expect(wishes(page)).toHaveText([/Taza Cometa.*Guardado a 9,99\s€/]);
 });
+
+// QA: dos pestañas abiertas pueden dejar el mismo producto guardado dos veces.
+test('un producto guardado dos veces sale una sola vez', async ({ page }) => {
+  await sembrar(page, [{ id: 'taza-cometa', precio: 9.99 }, { id: 'taza-cometa', precio: 12.5 }]);
+  await expect(wishes(page)).toHaveText([/Taza Cometa.*Guardado a 9,99\s€/]);
+});
