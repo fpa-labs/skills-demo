@@ -1,0 +1,132 @@
+// Tests de demo/lista-de-deseos.html sin dependencias: Node >= 22 (node:test y
+// WebSocket globales) y un Chromium del sistema manejado por CDP.
+// Uso: node --test demo/test/   (CHROMIUM=/ruta/al/binario para otro navegador)
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const PAGE = pathToFileURL(join(dirname(fileURLToPath(import.meta.url)), '..', 'lista-de-deseos.html')).href;
+const BIN = process.env.CHROMIUM ?? ['/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome'].find(existsSync);
+
+let browser, profile, ws, nextId = 0;
+const pending = new Map();
+const errors = [];
+const listeners = new Set();
+
+function send(method, params = {}) {
+  const id = ++nextId;
+  ws.send(JSON.stringify({ id, method, params }));
+  return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+}
+function waitEvent(name) {
+  return new Promise((resolve) => {
+    const fn = (msg) => { if (msg.method === name) { listeners.delete(fn); resolve(msg.params); } };
+    listeners.add(fn);
+  });
+}
+async function evaluate(expression) {
+  const r = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+  return r.result.value;
+}
+async function load(url) {
+  const loaded = waitEvent('Page.loadEventFired');
+  await send('Page.navigate', { url });
+  await loaded;
+}
+async function reload() {
+  const loaded = waitEvent('Page.loadEventFired');
+  await send('Page.reload');
+  await loaded;
+}
+const state = () => evaluate(`(() => {
+  const cards = [...document.querySelectorAll('[data-producto]')];
+  return {
+    productos: cards.map((c) => ({
+      id: c.dataset.producto,
+      pulsado: c.querySelector('button[aria-pressed]')?.getAttribute('aria-pressed'),
+      etiqueta: c.querySelector('button[aria-pressed]')?.getAttribute('aria-label') ?? '',
+    })),
+    lista: [...document.querySelectorAll('[data-lista-deseos] [data-producto-id]')].map((li) => li.dataset.productoId),
+  };
+})()`);
+const click = (i) => evaluate(`document.querySelectorAll('[data-producto] button[aria-pressed]')[${i}].click()`);
+
+before(async () => {
+  assert.ok(BIN, 'No se encuentra Chromium; define CHROMIUM');
+  profile = mkdtempSync(join(tmpdir(), 'lista-deseos-'));
+  browser = spawn(BIN, ['--headless=new', '--no-sandbox', '--disable-gpu', '--no-first-run',
+    `--user-data-dir=${profile}`, '--remote-debugging-port=0', 'about:blank'], { stdio: 'ignore' });
+  const portFile = join(profile, 'DevToolsActivePort');
+  for (let i = 0; i < 200 && !existsSync(portFile); i++) await sleep(50);
+  const port = readFileSync(portFile, 'utf8').split('\n')[0];
+  const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+  ws = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl);
+  await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
+  ws.onmessage = ({ data }) => {
+    const msg = JSON.parse(data);
+    if (msg.id && pending.has(msg.id)) {
+      const p = pending.get(msg.id); pending.delete(msg.id);
+      msg.error ? p.reject(new Error(msg.error.message)) : p.resolve(msg.result);
+      return;
+    }
+    if (msg.method === 'Runtime.exceptionThrown') errors.push(msg.params.exceptionDetails.exception?.description ?? msg.params.exceptionDetails.text);
+    if (msg.method === 'Runtime.consoleAPICalled' && ['error', 'assert'].includes(msg.params.type)) errors.push(JSON.stringify(msg.params.args));
+    if (msg.method === 'Log.entryAdded' && msg.params.entry.level === 'error') errors.push(msg.params.entry.text);
+    for (const fn of [...listeners]) fn(msg);
+  };
+  await Promise.all([send('Page.enable'), send('Runtime.enable'), send('Log.enable')]);
+  // Perfil nuevo en cada ejecución: localStorage empieza vacío.
+  await load(PAGE);
+});
+
+after(() => {
+  ws?.close();
+  browser?.kill();
+  if (profile) rmSync(profile, { recursive: true, force: true });
+});
+
+test('1. La página se abre sin errores en la consola', async () => {
+  const s = await state();
+  assert.equal(s.productos.length, 3, 'debe enseñar tres productos');
+  for (const p of s.productos) {
+    assert.equal(p.pulsado, 'false', `el corazón de ${p.id} empieza sin pulsar`);
+    assert.notEqual(p.etiqueta.trim(), '', `el corazón de ${p.id} tiene etiqueta accesible`);
+  }
+  assert.deepEqual(s.lista, [], 'la lista empieza vacía');
+  assert.deepEqual(errors, []);
+});
+
+test('2. Pulsar el corazón de un producto lo añade a la lista de deseos', async () => {
+  const antes = await state();
+  await click(0);
+  const s = await state();
+  assert.equal(s.productos[0].pulsado, 'true');
+  assert.deepEqual(s.lista, [antes.productos[0].id]);
+  assert.deepEqual(errors, []);
+});
+
+test('3. Pulsarlo otra vez lo quita', async () => {
+  await click(0);
+  const s = await state();
+  assert.equal(s.productos[0].pulsado, 'false');
+  assert.deepEqual(s.lista, []);
+  assert.deepEqual(errors, []);
+});
+
+test('4. La lista sigue ahí al recargar la página', async () => {
+  await click(1);
+  await click(2);
+  const antes = await state();
+  await reload();
+  const s = await state();
+  assert.deepEqual(s.lista, antes.lista);
+  assert.equal(s.lista.length, 2);
+  assert.deepEqual(s.productos.map((p) => p.pulsado), ['false', 'true', 'true']);
+  assert.deepEqual(errors, []);
+});
