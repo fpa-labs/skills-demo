@@ -1,0 +1,6 @@
+{
+  "codigo": "COMETA-35",
+  "umbralCentimos": 3500,
+  "funcion": "faltaParaEnvioGratis",
+  "moneda": "EUR"
+}
