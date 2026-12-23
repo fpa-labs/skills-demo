@@ -9,4 +9,5 @@ test('campana.json tiene el código, el umbral y la función del envío gratis',
   assert.notEqual(campana.codigo.trim(), '');
   assert.equal(campana.umbralCentimos, 3500);
   assert.equal(campana.funcion, 'faltaParaEnvioGratis');
+  assert.equal(campana.moneda, 'EUR');
 });
